@@ -587,9 +587,14 @@ def _get_properties_from_schema(schema: dict) -> dict[str, Any]:
                     properties_item["required"] = [
                         k for k, v in v_properties.items() if "default" not in v
                     ]
-            elif not v.get("additionalProperties"):
-                # Only provide dummy type for object without properties AND without
-                # additionalProperties
+            elif v.get("additionalProperties"):
+                # Preserve this marker for recursive conversion passes. Without it,
+                # a nested dict schema is indistinguishable from an untyped object
+                # and is downgraded to STRING below on the next pass.
+                properties_item["additionalProperties"] = v["additionalProperties"]
+            else:
+                # Only provide a dummy type for an object without properties or
+                # additionalProperties.
                 properties_item["type"] = types.Type.STRING
 
         if k == "title" and "description" not in properties_item:

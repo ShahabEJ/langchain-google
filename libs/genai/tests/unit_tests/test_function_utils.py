@@ -896,6 +896,43 @@ def test_tool_with_doubly_nested_list_param() -> None:
     assert "description" in items_level2
 
 
+def test_nested_dict_field_preserves_object_type() -> None:
+    """A dict nested inside a model list must remain an OBJECT tool parameter."""
+
+    class Step(BaseModel):
+        name: str = Field(description="Step name")
+        config: dict[str, Any] = Field(
+            default_factory=dict,
+            description="Arbitrary config dict",
+        )
+
+    class Plan(BaseModel):
+        steps: list[Step] = Field(description="List of steps")
+
+    @tool
+    def create_plan(plan: Plan) -> str:
+        """Create a plan."""
+        return "ok"
+
+    declaration = _format_base_tool_to_function_declaration(create_plan)
+
+    assert declaration.parameters is not None
+    assert declaration.parameters.properties is not None
+    plan_property = declaration.parameters.properties["plan"]
+    assert plan_property.type == Type.OBJECT
+    assert plan_property.properties is not None
+
+    steps_property = plan_property.properties["steps"]
+    assert steps_property.type == Type.ARRAY
+    assert steps_property.items is not None
+    assert steps_property.items.type == Type.OBJECT
+    assert steps_property.items.properties is not None
+
+    config_property = steps_property.items.properties["config"]
+    assert config_property.type == Type.OBJECT
+    assert config_property.description == "Arbitrary config dict"
+
+
 def test_array_with_empty_items_schema() -> None:
     """An array property whose items schema is an empty dict (`'items': {}`)
     must still produce an `items` field in the converted schema.
