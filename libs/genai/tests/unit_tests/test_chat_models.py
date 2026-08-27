@@ -3140,6 +3140,38 @@ def test_parse_chat_history_uses_index_for_signature() -> None:
     assert function_part.thought_signature == sig_bytes
 
 
+def test_missing_thought_signature_serializes_as_bypass_string() -> None:
+    """The injected fallback reaches the API as the documented literal."""
+    from google.genai._common import convert_to_dict, encode_unserializable_types
+
+    messages: list[BaseMessage] = [
+        HumanMessage(content="What's the weather?"),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "get_weather",
+                    "args": {"city": "Toronto"},
+                    "id": "call_1",
+                    "type": "tool_call",
+                }
+            ],
+        ),
+        ToolMessage(content="sunny", tool_call_id="call_1"),
+    ]
+
+    _, contents = _parse_chat_history(messages, model="gemini-3.1-pro-preview")
+    encoded = encode_unserializable_types(convert_to_dict({"contents": contents}))
+    encoded_contents = cast("list[dict[str, Any]]", encoded["contents"])
+    encoded_parts = cast("list[dict[str, Any]]", encoded_contents[1]["parts"])
+    encoded_signatures = [
+        part.get("thought_signature") or part.get("thoughtSignature")
+        for part in encoded_parts
+    ]
+
+    assert "skip_thought_signature_validator" in encoded_signatures
+
+
 def test_system_message_only_raises_error() -> None:
     """Test that invoking with only a `SystemMessage` raises a helpful error."""
     llm = ChatGoogleGenerativeAI(
@@ -4780,6 +4812,19 @@ def test_generation_config_constructor_defaults_are_preserved() -> None:
     config = request["config"]
     assert config.presence_penalty is None
     assert config.frequency_penalty is None
+
+
+def test_default_candidate_count_is_not_sent() -> None:
+    """LangChain's default ``n=1`` must defer to Google's equivalent default."""
+    llm = ChatGoogleGenerativeAI(
+        model=MODEL_NAME,
+        google_api_key=SecretStr(FAKE_API_KEY),
+    )
+
+    request = llm._prepare_request([HumanMessage(content="test")])
+    request_config = request["config"].model_dump(exclude_unset=True)
+
+    assert "candidate_count" not in request_config
 
 
 def test_n_constructor_field_sets_candidate_count() -> None:
