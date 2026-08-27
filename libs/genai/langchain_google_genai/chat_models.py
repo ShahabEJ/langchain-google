@@ -3436,8 +3436,14 @@ class ChatGoogleGenerativeAI(_BaseGoogleGenerativeAI, BaseChatModel):
         self, stop: list[str] | None, **kwargs: Any
     ) -> dict[str, Any]:
         """Build the base generation configuration from instance attributes."""
+        candidate_count = kwargs.get("candidate_count", kwargs.get("n"))
+        if candidate_count is None and "n" in self.model_fields_set:
+            # ``n=1`` is a LangChain convenience default, not an explicit user
+            # request.  Omitting it preserves Google's own default of one while
+            # avoiding an unsupported ``candidateCount`` field on Gemini 3.x.
+            candidate_count = self.n
         config: dict[str, Any] = {
-            "candidate_count": kwargs.get("candidate_count", self.n),
+            "candidate_count": candidate_count,
             "temperature": kwargs.get("temperature", self.temperature),
             "stop_sequences": (
                 stop if stop is not None else kwargs.get("stop_sequences", self.stop)

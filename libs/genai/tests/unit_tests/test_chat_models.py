@@ -6554,6 +6554,19 @@ def test_generation_config_constructor_defaults_are_preserved() -> None:
     assert config.frequency_penalty is None
 
 
+def test_default_candidate_count_is_not_sent() -> None:
+    """LangChain's default ``n=1`` must defer to Google's equivalent default."""
+    llm = ChatGoogleGenerativeAI(
+        model=MODEL_NAME,
+        google_api_key=SecretStr(FAKE_API_KEY),
+    )
+
+    request = llm._prepare_request([HumanMessage(content="test")])
+    request_config = request["config"].model_dump(exclude_unset=True)
+
+    assert "candidate_count" not in request_config
+
+
 @pytest.mark.parametrize("model", ["gemini-3.5-flash-lite", "gemini-3.6-flash"])
 @pytest.mark.parametrize(
     ("constructor_kwargs", "request_kwargs"),
